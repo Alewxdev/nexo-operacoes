@@ -41,6 +41,7 @@ $("#close").onclick = () => box.close();
 function load(files, title) {
   const next = analyze(...files);
   if (!next.length) throw Error("Nenhum pedido válido.");
+  previousCoverage = -1;
   data = next;
   raw = files[0].length;
   $("#source").textContent = title;
@@ -69,6 +70,7 @@ function reset() {
   $("#agent").textContent = "✦ Executar agente";
   draw();
 }
+let previousCoverage = -1;
 function stats() {
   let a = data.slice(0, limit),
     n = a.length,
@@ -91,7 +93,43 @@ function stats() {
     " em risco de cancelamento. Por ordem de chegada, o mesmo time cobriria " +
     money(fifo) +
     ".";
-  $("#pct").textContent = pct(total ? today / total : 0);
+  const covered = total ? today / total : 0;
+  if (previousCoverage !== covered) {
+    previousCoverage = covered;
+    const scale = Math.max(1, today, fifo);
+    let graph = document.querySelector(".compare");
+    if (!graph) {
+      graph = document.createElement("div");
+      graph.className = "compare";
+      $("#lead").after(graph);
+    }
+    graph.innerHTML = [
+      ["Nexo", today],
+      ["Por chegada", fifo],
+    ]
+      .map(
+        ([name, value]) =>
+          "<span>" +
+          name +
+          '</span><div class="track"><b style="width:' +
+          (100 * value) / scale +
+          '%"></b></div><span>' +
+          money(value) +
+          "</span>",
+      )
+      .join("");
+    $("#pct").textContent = pct(covered);
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      let start = performance.now();
+      function count(now) {
+        if (covered !== previousCoverage) return;
+        const t = Math.max(0, Math.min(1, (now - start) / 780));
+        $("#pct").textContent = pct(covered * (1 - (1 - t) ** 3));
+        if (t < 1) requestAnimationFrame(count);
+      }
+      requestAnimationFrame(count);
+    }
+  }
   $("#arc").style.strokeDasharray =
     (total ? (100 * today) / total : 0) + " 100";
   $("#cards").innerHTML =
@@ -356,6 +394,12 @@ $("#agent").onclick = () => {
   $("#agent").textContent = "Ver investigações →";
   tab = "sinais";
   draw();
+  $("#report").scrollIntoView({
+    behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
+      ? "instant"
+      : "smooth",
+    block: "start",
+  });
 };
 $("#content").onclick = (e) => {
   let b = e.target.closest("button");

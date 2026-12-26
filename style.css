@@ -489,3 +489,91 @@ progress {
     transition: none !important;
   }
 }
+.compare {
+  display: grid;
+  grid-template-columns: auto minmax(70px, 1fr) auto;
+  align-items: center;
+  gap: 5px 14px;
+  max-width: 460px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  margin: 0 0 15px;
+}
+.track {
+  height: 7px;
+  background: #ffffff20;
+  border-radius: 20px;
+  overflow: hidden;
+}
+.track b {
+  display: block;
+  background: #9bf6c6;
+  height: 100%;
+  border-radius: 20px;
+  transform-origin: left;
+}
+.track:last-of-type b {
+  background: #b7d2d3;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .track b {
+    animation: fill 0.68s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+  .hero:before {
+    inset: -9%;
+    animation: drift 12s ease-in-out infinite alternate;
+  }
+  #orbit circle:first-child {
+    transform-origin: center;
+    animation: spin 65s linear infinite;
+  }
+  .hero .primary {
+    transition:
+      transform 0.25s,
+      box-shadow 0.25s;
+  }
+  .hero .primary:hover {
+    box-shadow: 0 0 28px #6cffb656;
+  }
+  .grid .tile {
+    transition:
+      transform 0.25s,
+      box-shadow 0.25s;
+  }
+  .grid .tile:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 10px 20px #152e350b;
+  }
+  .grid .tile:nth-child(3n + 2),
+  #cards .tile:nth-child(2) {
+    animation-delay: 70ms;
+  }
+  .grid .tile:nth-child(3n + 3),
+  #cards .tile:nth-child(3) {
+    animation-delay: 140ms;
+  }
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes drift {
+  to {
+    transform: translate(-2%, 3%) scale(1.09);
+  }
+}
+@keyframes fill {
+  from {
+    transform: scaleX(0);
+  }
+}
+@media (max-width: 420px) {
+  .compare {
+    font-size: 11px;
+    gap: 5px 7px;
+  }
+  .hero h1 {
+    font-size: 29px;
+  }
+}
