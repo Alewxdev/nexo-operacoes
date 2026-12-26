@@ -1,0 +1,474 @@
+import { csv, analyze, dispatch, types } from "./engine.mjs";
+import { demo } from "./demo.mjs";
+const $ = (s) => document.querySelector(s),
+  money = (v) =>
+    v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }),
+  pct = (v) => (100 * v).toFixed(1).replace(".", ",") + "%";
+const esc = (v) =>
+  String(v)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+const label = (s) => esc(s).replaceAll("_", " "),
+  sum = (a) => a.reduce((s, x) => s + x.cancel, 0);
+const tile = (name, value, note) =>
+  '<div class="tile">' +
+  name +
+  "<strong>" +
+  value +
+  "</strong><p>" +
+  note +
+  "</p></div>";
+let data = [],
+  raw = 0,
+  limit = 150,
+  plan,
+  tab = "fila",
+  page = 0,
+  selection = null,
+  rate = 0.25;
+const scope = $("#scope"),
+  kind = $("#kind"),
+  search = $("#search"),
+  box = $("dialog");
+function modal(html) {
+  $("article").innerHTML = html;
+  box.showModal();
+  box.scrollTop = 0;
+}
+$("#close").onclick = () => box.close();
+function load(files, title) {
+  const next = analyze(...files);
+  if (!next.length) throw Error("Nenhum pedido válido.");
+  data = next;
+  raw = files[0].length;
+  $("#source").textContent = title;
+  kind.innerHTML =
+    '<option value="">Todas as exceções</option>' +
+    Object.keys(types)
+      .map((t) => '<option value="' + t + '">' + label(t) + "</option>")
+      .join("");
+  clearFilters();
+  reset();
+}
+function clearFilters() {
+  scope.selectedIndex = 0;
+  kind.selectedIndex = 0;
+  search.value = "";
+  selection = null;
+  page = 0;
+}
+function reset() {
+  plan = null;
+  tab = "fila";
+  page = 0;
+  selection = null;
+  $("#report").textContent = "";
+  $("#export").hidden = true;
+  $("#agent").textContent = "✦ Executar agente";
+  draw();
+}
+function stats() {
+  let a = data.slice(0, limit),
+    n = a.length,
+    total = sum(data),
+    today = sum(a),
+    fifo = sum(
+      [...data]
+        .sort(
+          (a, b) =>
+            a.data_abertura_excecao.localeCompare(b.data_abertura_excecao) ||
+            a.order_id.localeCompare(b.order_id),
+        )
+        .slice(0, n),
+    );
+  $("#caption").textContent =
+    n + " PEDIDOS  /  " + (n / 5).toLocaleString("pt-BR") + " HORAS-PESSOA";
+  $("#lead").textContent =
+    "A fila recomendada cobre " +
+    money(today) +
+    " em risco de cancelamento. Por ordem de chegada, o mesmo time cobriria " +
+    money(fifo) +
+    ".";
+  $("#pct").textContent = pct(total ? today / total : 0);
+  $("#arc").style.strokeDasharray =
+    (total ? (100 * today) / total : 0) + " 100";
+  $("#cards").innerHTML =
+    tile(
+      "Pedidos únicos",
+      data.length,
+      raw + " linhas · " + (raw - data.length) + " repetições consolidadas",
+    ) +
+    tile(
+      "Risco de cancelamento",
+      money(total),
+      "Valor esperado em aberto · base completa",
+    ) +
+    tile(
+      "Recuperação simulada",
+      money(today * rate),
+      "Hipótese de " + pct(rate) + " de eficácia · não realizada",
+    );
+}
+function draw() {
+  stats();
+  document
+    .querySelectorAll("nav button")
+    .forEach((b) => b.classList.toggle("active", b.dataset.page === tab));
+  $("#filters").hidden = tab !== "fila";
+  if (tab === "fila") list();
+  if (tab === "sinais") signals();
+  if (tab === "auditoria") {
+    let audit = [
+      [
+        "Status conflitante",
+        (x) => x.conflict,
+        "Conferir fonte antes de agir.",
+      ],
+      [
+        "Prazo divergente",
+        (x) => x.due !== x.data_prometida,
+        "Comparar promessa com separação + SLA.",
+      ],
+      [
+        "Entrega registrada",
+        (x) => x.review,
+        "Validar baixa antes de reembolsar atraso.",
+      ],
+    ];
+    $("#content").innerHTML =
+      '<div class="grid">' +
+      audit
+        .map(
+          ([title, f, n], i) =>
+            '<div class="tile">' +
+            title +
+            "<strong>" +
+            data.filter(f).length +
+            "</strong><p>" +
+            n +
+            '</p><button data-audit="' +
+            (i + 2) +
+            '">Ver pedidos →</button></div>',
+        )
+        .join("") +
+      "</div><p>As categorias podem se sobrepor. O risco usa o prazo comunicado ao cliente. Uma divergência contratual merece investigação e não altera retroativamente a promessa.</p>";
+  }
+}
+function list() {
+  let q = search.value.trim().toLowerCase();
+  let rows = data
+    .map((x, i) => ({ x, i }))
+    .filter(
+      ({ x, i }) =>
+        (!selection || selection(x)) &&
+        [i < limit, true, x.conflict, x.data_prometida !== x.due, x.review][
+          scope.selectedIndex
+        ] &&
+        (!kind.value || kind.value === x.tipo_excecao) &&
+        [x.order_id, x.uf, x.marca, x.transportadora]
+          .join(" ")
+          .toLowerCase()
+          .includes(q),
+    );
+  const pages = Math.max(1, Math.ceil(rows.length / 12));
+  page = Math.min(page, pages - 1);
+  $("#content").innerHTML =
+    (selection
+      ? '<button id="clear">× Remover recorte da investigação</button>'
+      : "") +
+    '<div class="list"><div class="row head"><span>#</span><span>Pedido</span><span>Exceção</span><span>Atraso útil</span><span>Risco</span><span>Tratativa</span></div>' +
+    rows
+      .slice(page * 12, page * 12 + 12)
+      .map(({ x, i }) => {
+        let j = plan?.jobs[i];
+        return (
+          '<button class="row" data-id="' +
+          i +
+          '"><span>' +
+          (i + 1) +
+          "</span><span>" +
+          esc(x.order_id) +
+          "<small>" +
+          esc(x.marca) +
+          " · " +
+          esc(x.uf) +
+          "</small></span><span>" +
+          label(x.tipo_excecao) +
+          '<small class="warn">' +
+          (x.conflict ? "Revisar status" : label(x.status)) +
+          "</small></span><span>" +
+          x.late +
+          " dias" +
+          (x.data_entrega ? " · entregue" : "") +
+          '</span><span class="money">' +
+          money(x.cancel) +
+          "</span><span>" +
+          (j ? j.state : i < limit ? "Hoje" : "Reserva") +
+          " ↗</span></button>"
+        );
+      })
+      .join("") +
+    '<div class="foot">' +
+    rows.length +
+    " resultados · " +
+    (page + 1) +
+    " / " +
+    pages +
+    '<div><button data-move="-1" ' +
+    (!page ? "disabled" : "") +
+    '>Anterior</button> <button data-move="1" ' +
+    (page + 1 >= pages ? "disabled" : "") +
+    ">Próxima</button></div></div></div>";
+}
+function signals() {
+  if (!plan) {
+    $("#content").innerHTML =
+      "<p>Execute o agente para treinar o modelo local, abrir investigações e distribuir as tarefas de hoje.</p>";
+    return;
+  }
+  $("#content").innerHTML =
+    '<p>Árvores de decisão · Associações dentro da fila, não taxas de defeito de toda a operação. Verifique com dados de produção antes de intervir.</p><div class="grid">' +
+    plan.findings
+      .map(
+        (g, i) =>
+          '<div class="tile"><small>INV-' +
+          (i + 1) +
+          " · " +
+          types[g.target][0] +
+          "</small><h3>" +
+          label(g.target) +
+          "</h3><b>" +
+          esc(
+            g.values
+              .map((v) =>
+                v === "True" ? "com brinde" : v === "False" ? "sem brinde" : v,
+              )
+              .join(" / "),
+          ) +
+          '</b><progress value="' +
+          g.hits +
+          '" max="' +
+          g.total +
+          '"></progress><p>' +
+          g.hits +
+          " de " +
+          g.total +
+          " ocorrências. Neste grupo, " +
+          pct(g.hits / g.size) +
+          " das exceções são desse tipo, contra " +
+          pct(g.total / data.length) +
+          " na fila (" +
+          g.lift.toFixed(1) +
+          "×).</p><p>" +
+          g.action +
+          '</p><button data-group="' +
+          i +
+          '">Investigar ' +
+          g.hits +
+          " pedidos →</button></div>",
+      )
+      .join("") +
+    "</div>";
+}
+function detail(i) {
+  let x = data[i],
+    job = plan?.jobs[i];
+  modal(
+    "<small>PRIORIDADE " +
+      (i + 1) +
+      " · " +
+      esc(x.uf) +
+      "</small><h2>" +
+      esc(x.order_id) +
+      "</h2><h3>" +
+      label(x.tipo_excecao) +
+      "</h3><p>" +
+      esc(x.marca) +
+      " · " +
+      esc(x.transportadora) +
+      " · " +
+      money(x.value) +
+      '</p><div class="tile">' +
+      x.team +
+      "<p>" +
+      (job ? job.action : x.action) +
+      "</p>" +
+      (job?.signal ? "<b>Vinculado a " + esc(job.signal) + "</b>" : "") +
+      "</div>" +
+      (x.conflict
+        ? '<p class="warn">Dois status para o mesmo pedido. Conciliação obrigatória.</p>'
+        : "") +
+      "Prazo comunicado " +
+      esc(x.data_prometida) +
+      "<br>Prazo pelo contrato " +
+      x.due +
+      "<br>Entrega " +
+      (x.data_entrega || "sem baixa") +
+      "<h3>Por que está nesta posição?</h3><p>Risco de cancelamento " +
+      money(x.cancel) +
+      " (" +
+      pct(x.p) +
+      "). Recompra em jogo " +
+      money(x.loyalty) +
+      ". Fila há " +
+      x.age +
+      " dias úteis. Índice " +
+      x.score.toFixed(2) +
+      (x.review ? " · baixa a confirmar" : "") +
+      ".</p><p>Reenvio estimado " +
+      money(x.reship) +
+      " · Reembolso integral " +
+      money(x.value) +
+      ". Custos comparativos, sujeitos à validação.</p>" +
+      (job
+        ? '<button class="primary" id="done">' +
+          (job.state === "Revisado"
+            ? "Reabrir tarefa"
+            : "Marcar como revisado") +
+          "</button>"
+        : "<p>Execute o agente para gerar tarefas nos pedidos do plano de hoje.</p>"),
+  );
+  if (job)
+    $("#done").onclick = () => {
+      job.state = job.state === "Revisado" ? "Pendente" : "Revisado";
+      box.close();
+      list();
+    };
+}
+$("#agent").onclick = () => {
+  if (plan) {
+    tab = "sinais";
+    draw();
+    return;
+  }
+  plan = dispatch(data, limit);
+  $("#report").textContent =
+    "✓ " +
+    plan.jobs.length +
+    " tarefas criadas · " +
+    plan.findings.length +
+    " investigações abertas · " +
+    plan.jobs.filter((j) => j.signal).length +
+    " tarefas vinculadas a padrões.";
+  $("#export").hidden = false;
+  $("#agent").textContent = "Ver investigações →";
+  tab = "sinais";
+  draw();
+};
+$("#content").onclick = (e) => {
+  let b = e.target.closest("button");
+  if (!b) return;
+  let d = b.dataset;
+  if (d.id != null) return detail(+d.id);
+  if (d.move) {
+    page += +d.move;
+    list();
+    $("#filters").scrollIntoView();
+    return;
+  }
+  clearFilters();
+  if (d.audit) scope.selectedIndex = +d.audit;
+  if (d.group) {
+    let g = plan.findings[d.group];
+    selection = (x) =>
+      g.target === x.tipo_excecao &&
+      g.fields.every((f, i) => x[f] === g.values[i]);
+    scope.selectedIndex = 1;
+  }
+  tab = "fila";
+  draw();
+};
+$("nav").onclick = (e) => {
+  if (e.target.dataset.page) {
+    clearFilters();
+    tab = e.target.dataset.page;
+    draw();
+  }
+};
+for (let el of [search, kind, scope])
+  el.oninput = () => {
+    page = 0;
+    list();
+  };
+$("#capacity").onchange = (e) => {
+  let n = Math.max(1, Math.min(150, Math.round(+e.target.value)));
+  if (
+    plan &&
+    !confirm("Refazer o plano? As marcações atuais serão descartadas.")
+  ) {
+    e.target.value = limit;
+    return;
+  }
+  limit = n;
+  e.target.value = n;
+  clearFilters();
+  reset();
+};
+$("#how").onclick = () => {
+  modal(
+    '<h2>Como priorizamos</h2><p>Uma vaga por pedido, 12 min por vaga. A data de corte é 30/09/2026. Dias úteis excluem fins de semana e feriados de 07/09 e 12/10.</p><h3>Índice de prioridade</h3><p>Risco de cancelamento + exposição de recompra + 1,5 ponto por dia útil de espera (até 30 dias). O peso de espera é uma escolha de gestão. Desempate por abertura e ID. Baixas logísticas entram para conciliação com índice zero.</p><p>Atraso logístico sem entrega: 4% do valor com 1–2 dias úteis, 10% com 3–5, 22% com 6–10 e 40% depois. Outros casos ficam fora dessa estimativa.</p><p>Exposição de recompra usa ticket histórico × queda estimada de 35 ou 14 pontos percentuais conforme receita acima de R$ 1.500 ou não. É um cenário de má resolução, não perda comprovada.</p><p>Reenvio = 24% do valor + frete da rota. A recuperação é bruta, antes de custos e limitada ao risco de cancelamento coberto.</p><label>Eficácia hipotética <b id="rate"></b><input type="range" min="0" max="100" value="' +
+      Math.round(rate * 100) +
+      '"></label><p id="scenario"></p>',
+  );
+  let show = () => {
+    $("#rate").textContent = pct(rate);
+    $("#scenario").textContent =
+      money(rate * sum(data.slice(0, limit))) + " em recuperação simulada";
+    stats();
+  };
+  $("article input").oninput = (e) => {
+    rate = e.target.value / 100;
+    show();
+  };
+  show();
+};
+$("#export").onclick = () => {
+  let a = document.createElement("a"),
+    url = URL.createObjectURL(
+      new Blob(
+        [
+          JSON.stringify(
+            { tarefas: plan.jobs, investigacoes: plan.findings },
+            null,
+            2,
+          ),
+        ],
+        { type: "application/json" },
+      ),
+    );
+  a.href = url;
+  a.download = "plano-nexo.json";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+};
+$("#import").onclick = () =>
+  modal(
+    '<h2>Importar base local</h2><p>Selecione juntos os CSVs de pedidos com exceção, clientes e transportadoras. Extraia o ZIP antes.</p><p>Os arquivos não saem do navegador. Uma nova importação substitui o plano atual. Exporte as tarefas antes de sair.</p><button id="choose" class="primary">Escolher 3 CSVs</button>',
+  );
+$("article").onclick = (e) => {
+  if (e.target.id === "choose") $("#files").click();
+};
+$("#files").onchange = async (e) => {
+  try {
+    let files = await Promise.all(
+      [...e.target.files].map(async (f) => csv(await f.text())),
+    );
+    let sets = ["order_id", "receita_acumulada", "uf_atendida"].map((k) =>
+      files.find((f) => k in f[0]),
+    );
+    if (files.length !== 3 || sets.includes(undefined))
+      throw Error("Selecione os três CSVs corretos.");
+    load(sets, "Base local");
+    box.close();
+  } catch (err) {
+    modal("<h2>Falha na importação</h2>" + esc(err.message));
+  }
+  e.target.value = "";
+};
+$("#reset").onclick = () => {
+  if (confirm("Descartar a base atual e voltar à demonstração?"))
+    load(demo(), "Demonstração");
+};
+load(demo(), "Demonstração");

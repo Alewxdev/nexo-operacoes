@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Nexo • Operações</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header>
+      <div class="wrap bar">
+        <b class="logo"><i></i>Nexo</b><span class="sep">Operações</span
+        ><span class="grow"></span><span id="source">Demonstração</span
+        ><button id="import">↑ Importar CSVs</button
+        ><input hidden id="files" type="file" multiple accept=".csv" />
+      </div>
+    </header>
+    <main class="wrap">
+      <div class="line">
+        <span class="eyebrow">CENTRAL DE EXCEÇÕES　 /　 30 SET 2026</span
+        ><button id="how">Critérios e custos ↗</button>
+      </div>
+      <section class="hero">
+        <div>
+          <small id="caption"></small>
+          <h1>Plano do dia</h1>
+          <p id="lead"></p>
+          <button class="primary" id="agent">✦ Executar agente</button>
+          <button id="export" hidden>Exportar plano ↓</button>
+        </div>
+        <div id="orbit">
+          <svg viewBox="0 0 220 220" aria-hidden="true">
+            <circle cx="110" cy="110" r="100" />
+            <circle cx="110" cy="110" r="84" />
+            <circle cx="110" cy="110" r="84" id="arc" pathLength="100" />
+          </svg>
+          <div><strong id="pct"></strong><small>do risco coberto</small></div>
+        </div>
+      </section>
+      <div id="report" role="status"></div>
+      <div id="cards"></div>
+      <div class="line tools">
+        <nav>
+          <button data-page="fila">Fila</button
+          ><button data-page="sinais">Investigações</button
+          ><button data-page="auditoria">Auditoria</button>
+        </nav>
+        <label
+          >Capacidade
+          <input id="capacity" type="number" min="1" max="150" value="150" /> /
+          150</label
+        >
+      </div>
+      <div id="filters">
+        <input
+          id="search"
+          placeholder="Buscar pedido, marca ou UF"
+          aria-label="Buscar"
+        /><select id="kind" aria-label="Tipo"></select
+        ><select id="scope" aria-label="Escopo">
+          <option>Plano de hoje</option>
+          <option>Toda a base</option>
+          <option>Conflitos de status</option>
+          <option>Prazo divergente</option>
+          <option>Entrega registrada</option>
+        </select>
+      </div>
+      <section id="content"></section>
+      <footer>
+        Dados processados neste navegador · Sem envio de mensagens ou
+        movimentação financeira.
+        <button id="reset">Voltar à demonstração</button>
+      </footer>
+    </main>
+    <dialog>
+      <button id="close" aria-label="Fechar">×</button>
+      <article></article>
+    </dialog>
+    <script type="module" src="app.mjs"></script>
+  </body>
+</html>
