@@ -43,3 +43,39 @@ test("somas e simulação respeitam a capacidade", () => {
     a.length,
   );
 });
+import { intentOf, workOrders, shortlist } from "./agent.mjs";
+test("classificação de comandos e rejeição de vocabulário desconhecido", () => {
+  for (let [q, k] of [
+    ["Quais pedidos têm maior risco?", "risk"],
+    ["quero revisar os conflitos de status", "conflict"],
+    ["mais atrasados", "late"],
+    ["Quais são os padrões?", "process"],
+    ["próximo pedido", "next"],
+    ["revisados", "reviewed"],
+    ["bom dia", null],
+  ])
+    assert.equal(intentOf(q), k);
+});
+test("ordens refletem prioridade, revisão, reabertura e tempo pendente", () => {
+  let a = analyze(...demo()),
+    p = dispatch(a, 150);
+  const pending = () => workOrders(p, a).reduce((s, g) => s + g.minutes, 0);
+  assert.equal(pending(), 1800);
+  const risks = shortlist(p, a, "risk");
+  assert.ok(
+    risks.every(
+      (i, k) =>
+        a[i].cancel > 0 && (!k || a[i].cancel <= a[risks[k - 1]].cancel),
+    ),
+  );
+  p.jobs[0].state = "Revisado";
+  assert.equal(pending(), 1788);
+  assert.deepEqual(shortlist(p, a, "reviewed"), [0]);
+  assert.ok(
+    shortlist(p, a, "next", p.jobs[1].team).every(
+      (i) => p.jobs[i].team === p.jobs[1].team,
+    ),
+  );
+  p.jobs[0].state = "Pendente";
+  assert.equal(pending(), 1800);
+});

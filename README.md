@@ -38,3 +38,9 @@ Essa etapa usa um Web Worker com Transformers.js e ONNX Runtime Web. Somente ao 
 ## Dependências
 
 Bibliotecas distribuídas em vendor com as licenças correspondentes: Transformers.js 3.8.1, ONNX Runtime Web, jsPDF 4.2.1 e SheetJS 0.18.5 (somente escrita de planilha, sem leitura de arquivos Excel). Para verificar a base local artificial execute node --test tests.mjs.
+
+## Central de tarefas
+
+Clique em **Executar agente** e digite “maior risco”, “mais atrasados” ou “conflitos de status”. O classificador local identifica a intenção entre comandos predefinidos. Filtre por equipe, abra um pedido e marque a revisão ou reabra o caso. A exportação JSON agrupa as tarefas pendentes por equipe. Guarde o arquivo em local privado quando usar dados reais.
+
+As revisões duram apenas durante a sessão e se perdem ao recarregar a página. O agente recomenda ações. A equipe continua responsável por contatar clientes e autorizar reembolsos.

@@ -1,3 +1,4 @@
+import { intentOf, workOrders, shortlist } from "./agent.mjs";
 import { group, dimensions, resolution, scenario, brief } from "./insights.mjs";
 import { csv, analyze, dispatch, types } from "./engine.mjs";
 import { demo } from "./demo.mjs";
@@ -175,6 +176,7 @@ function draw() {
       b.setAttribute("aria-pressed", String(b.dataset.page === tab)),
     );
   $("#filters").hidden = tab !== "fila";
+  if (tab === "agente") desk();
   if (tab === "painel") dashboard();
   if (tab === "fila") list();
   if (tab === "sinais") signals();
@@ -397,40 +399,162 @@ function detail(i) {
     $("#done").onclick = () => {
       job.state = job.state === "Revisado" ? "Pendente" : "Revisado";
       box.close();
-      list();
+      if (tab === "agente") desk();
+      else list();
     };
 }
-$("#agent").onclick = () => {
-  if (plan) {
-    tab = "sinais";
-    draw();
-    $("#report").scrollIntoView({ block: "start" });
-    return;
-  }
-  plan = dispatch(data, limit);
-  $("#report").textContent =
-    "✓ " +
-    plan.jobs.length +
-    " tarefas criadas · " +
-    plan.findings.length +
-    " investigações abertas · " +
-    plan.jobs.filter((j) => j.signal).length +
-    " tarefas vinculadas a padrões.";
-  $("#export").hidden = false;
-  $("#agent").textContent = "Ver investigações";
-  tab = "sinais";
+let mode = "next",
+  team = "",
+  deskPage = 0;
+const shortcuts = {
+  next: "Prioridades",
+  risk: "Maior risco",
+  late: "Atrasados",
+  conflict: "Conflitos",
+  process: "Padrões",
+  reviewed: "Revisados",
+};
+function runAgent() {
+  plan ??= dispatch(data, limit);
+  clearFilters();
+  mode = "next";
+  team = "";
+  deskPage = 0;
+  tab = "agente";
+  $("#agent").textContent = "Abrir agente";
   draw();
-  $("#report").scrollIntoView({
+  $(".tools").scrollIntoView({
+    block: "start",
     behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
       ? "instant"
       : "smooth",
-    block: "start",
   });
-};
+}
+function desk() {
+  const pending = shortlist(plan, data);
+  const completed = plan.jobs.length - pending.length;
+  const batches = workOrders(plan, data);
+  const teams = [...new Set(plan.jobs.map((j) => j.team))];
+  const content = $("#content");
+  content.innerHTML = `<section class="desk">
+ <div class="deskTop"><div><small>✦ NEXO · AGENTE LOCAL</small><h2>Central de tarefas</h2>
+ <p>${plan.jobs.length} tarefas criadas · ${plan.findings.length} investigações abertas · ${plan.jobs.filter((j) => j.signal).length} vinculadas a padrões</p></div>
+ <div class="meter"><b>${completed} de ${plan.jobs.length} revisadas</b><progress max="${plan.jobs.length}" value="${completed}"></progress><small>${pending.length * 12} min de trabalho restante</small></div></div>
+ <form id="ask"><input autocomplete="off" maxlength="160" aria-label="Comando para o agente" placeholder="Ex.: Quais pedidos têm maior risco?"><button class="primary">Consultar</button></form>
+ <div class="chips">${Object.entries(shortcuts)
+   .map(
+     ([k, n]) =>
+       `<button data-task="${k}" aria-pressed="${k === mode}">${n}</button>`,
+   )
+   .join("")}</div>
+ <div class="deskBody"><div class="tile"><div class="deskHead"><h3 id="heading"></h3><select aria-label="Equipe" id="owners"><option value="">Todas as equipes</option>${teams.map((t) => `<option ${t === team ? "selected" : ""}>${esc(t)}</option>`).join("")}</select></div>
+ <p id="answer" role="status"></p><div id="tasks"></div></div>
+ <aside class="tile"><h3>Ordens por equipe</h3><p>Somente tarefas pendentes, com tempo estimado e risco de cancelamento.</p>
+ ${batches.map((g, i) => `<button class="team" data-team="${i}"><strong>${esc(g.team)} · ${g.tasks.length}</strong><span>${g.minutes} min · ${money(g.risk)} ›</span></button>`).join("")}
+ <button id="orders" ${!batches.length ? "disabled" : ""}>Baixar ordens ↓</button>
+ <button id="patterns">Ver investigações →</button></aside></div></section>`;
+  function show() {
+    const ids = shortlist(plan, data, mode, team);
+    deskPage = Math.min(deskPage, Math.max(0, Math.ceil(ids.length / 5) - 1));
+    $("#heading").textContent = shortcuts[mode] + " · " + ids.length;
+    $("#answer").textContent = ids.length
+      ? "Risco estimado no recorte: " +
+        money(ids.reduce((s, i) => s + data[i].cancel, 0)) +
+        ". " +
+        (mode === "risk"
+          ? "Ordenado por risco de cancelamento."
+          : mode === "late"
+            ? "Ordenado por dias úteis de atraso."
+            : "Ordenado por prioridade operacional.")
+      : "Nenhuma tarefa neste recorte. Selecione outra equipe ou categoria.";
+    $(".chips")
+      .querySelectorAll("button")
+      .forEach((b) =>
+        b.setAttribute("aria-pressed", String(b.dataset.task === mode)),
+      );
+    $("#tasks").innerHTML =
+      ids
+        .slice(deskPage * 5, deskPage * 5 + 5)
+        .map((i, k) => {
+          let j = plan.jobs[i],
+            x = data[i];
+          return `<button class="work" data-id="${i}"><span><b>${esc(j.id)}</b> · ${esc(j.team)}<small>${label(x.tipo_excecao)} · ${x.late} dias úteis de atraso</small></span><b class="money">${money(x.cancel)} ›</b>
+ ${!k ? `<span class="reason">${x.conflict ? "Conciliar status antes de agir. " : ""}${esc(brief(x, j)[0])}<small>${j.signal ? "Padrão detectado em " + esc(j.signal) + " · " : ""}${esc(j.recommendation)} · Abrir tarefa</small></span>` : ""}</button>`;
+        })
+        .join("") +
+      (ids.length > 5
+        ? `<div class="foot"><button id="earlier" ${deskPage === 0 ? "disabled" : ""}>Anterior</button>${deskPage + 1} / ${Math.ceil(ids.length / 5)}<button id="later" ${(deskPage + 1) * 5 >= ids.length ? "disabled" : ""}>Próxima</button></div>`
+        : "");
+    if ($("#earlier")) {
+      $("#earlier").onclick = () => {
+        deskPage--;
+        show();
+      };
+      $("#later").onclick = () => {
+        deskPage++;
+        show();
+      };
+    }
+  }
+  const selectTask = (k) => {
+    mode = k;
+    deskPage = 0;
+    show();
+  };
+  $("#ask").onsubmit = (e) => {
+    e.preventDefault();
+    const value = $("#ask input").value.trim();
+    const idx = plan.jobs.findIndex(
+      (j) => j.id.toLowerCase() === value.toLowerCase(),
+    );
+    if (idx !== -1) return detail(idx);
+    const k = intentOf(value);
+    if (!k) {
+      $("#answer").textContent =
+        "Não reconheci o comando. Escolha uma categoria abaixo ou informe o código exato de uma tarefa do plano.";
+      return;
+    }
+    selectTask(k);
+  };
+  $(".chips").onclick = (e) => {
+    if (e.target.dataset.task) selectTask(e.target.dataset.task);
+  };
+  $("#owners").onchange = (e) => {
+    team = e.target.value;
+    deskPage = 0;
+    show();
+  };
+  content.querySelectorAll("[data-team]").forEach(
+    (b) =>
+      (b.onclick = () => {
+        team = batches[b.dataset.team].team;
+        $("#owners").value = team;
+        selectTask("next");
+        $(".deskHead").scrollIntoView({ block: "center" });
+      }),
+  );
+  $("#patterns").onclick = () => $("[data-page=sinais]").click();
+  $("#orders").onclick = () => {
+    const file = new Blob([JSON.stringify(batches, null, 2)], {
+      type: "application/json",
+    });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(file);
+    a.download = "Nexo-ordens.json";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  };
+  show();
+}
+$("#agent").onclick = runAgent;
 $("#content").onclick = (e) => {
   let b = e.target.closest("button");
-  if (!b) return;
+  if (!b || !b.isConnected) return;
   let d = b.dataset;
+  if (tab === "agente") {
+    if (d.id != null) detail(+d.id);
+    return;
+  }
   if (b.id === "runNow") return $("#agent").click();
   if (d.bar != null) {
     const item = bars[Number(d.bar)];
@@ -465,6 +589,7 @@ $("#content").onclick = (e) => {
   $(".tools").scrollIntoView({ block: "start" });
 };
 $("nav").onclick = (e) => {
+  if (e.target.dataset.page === "agente") return runAgent();
   if (e.target.dataset.page) {
     clearFilters();
     tab = e.target.dataset.page;
