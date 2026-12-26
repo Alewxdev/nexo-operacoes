@@ -67,7 +67,7 @@ function reset() {
   selection = null;
   $("#report").textContent = "";
   $("#export").hidden = true;
-  $("#agent").textContent = "✦ Executar agente";
+  $("#agent").textContent = "Executar agente";
   draw();
 }
 let previousCoverage = -1;
@@ -86,14 +86,16 @@ function stats() {
         .slice(0, n),
     );
   $("#caption").textContent =
-    n + " PEDIDOS  /  " + (n / 5).toLocaleString("pt-BR") + " HORAS-PESSOA";
-  $("#lead").textContent =
-    "A fila recomendada cobre " +
-    money(today) +
-    " em risco de cancelamento. Por ordem de chegada, o mesmo time cobriria " +
-    money(fifo) +
-    ".";
+    n + " pedidos · " + (n / 5).toLocaleString("pt-BR") + " horas de trabalho";
+  $("#lead").innerHTML =
+    "Com a mesma equipe, " +
+    (today > fifo
+      ? "a fila prioritária cobre <b>" +
+        money(today - fifo) +
+        " a mais</b> em risco de cancelamento."
+      : "o plano cobre <b>" + money(today) + "</b> em risco de cancelamento.");
   const covered = total ? today / total : 0;
+  if (!total) previousCoverage = -1;
   if (previousCoverage !== covered) {
     previousCoverage = covered;
     const scale = Math.max(1, today, fifo);
@@ -104,8 +106,8 @@ function stats() {
       $("#lead").after(graph);
     }
     graph.innerHTML = [
-      ["Nexo", today],
-      ["Por chegada", fifo],
+      ["Prioridade Nexo", today],
+      ["Ordem de chegada", fifo],
     ]
       .map(
         ([name, value]) =>
@@ -130,9 +132,11 @@ function stats() {
       requestAnimationFrame(count);
     }
   }
+  $("#orbit svg g").style.visibility = covered ? "visible" : "hidden";
   $("#arc").style.strokeDasharray =
     (total ? (100 * today) / total : 0) + " 100";
-  $("#cards").innerHTML =
+  $("#shine").style.strokeDasharray = $("#arc").style.strokeDasharray;
+  const html =
     tile(
       "Pedidos únicos",
       data.length,
@@ -148,12 +152,27 @@ function stats() {
       money(today * rate),
       "Hipótese de " + pct(rate) + " de eficácia · não realizada",
     );
+  if (html !== $("#cards").innerHTML) $("#cards").innerHTML = html;
 }
+function movePill() {
+  const b = $("nav .active");
+  if (!b) return;
+  const pill = $("#pill");
+  pill.style.width = b.offsetWidth + "px";
+  pill.style.transform = "translateX(" + b.offsetLeft + "px)";
+}
+new ResizeObserver(movePill).observe($("nav"));
 function draw() {
   stats();
   document
     .querySelectorAll("nav button")
     .forEach((b) => b.classList.toggle("active", b.dataset.page === tab));
+  movePill();
+  document
+    .querySelectorAll("nav button")
+    .forEach((b) =>
+      b.setAttribute("aria-pressed", String(b.dataset.page === tab)),
+    );
   $("#filters").hidden = tab !== "fila";
   if (tab === "fila") list();
   if (tab === "sinais") signals();
@@ -217,6 +236,9 @@ function list() {
       ? '<button id="clear">× Remover recorte da investigação</button>'
       : "") +
     '<div class="list"><div class="row head"><span>#</span><span>Pedido</span><span>Exceção</span><span>Atraso útil</span><span>Risco</span><span>Tratativa</span></div>' +
+    (!rows.length
+      ? '<div class="empty">Nenhum pedido encontrado. <button>Limpar filtros</button></div>'
+      : "") +
     rows
       .slice(page * 12, page * 12 + 12)
       .map(({ x, i }) => {
@@ -379,6 +401,7 @@ $("#agent").onclick = () => {
   if (plan) {
     tab = "sinais";
     draw();
+    $("#report").scrollIntoView({ block: "start" });
     return;
   }
   plan = dispatch(data, limit);
@@ -391,7 +414,7 @@ $("#agent").onclick = () => {
     plan.jobs.filter((j) => j.signal).length +
     " tarefas vinculadas a padrões.";
   $("#export").hidden = false;
-  $("#agent").textContent = "Ver investigações →";
+  $("#agent").textContent = "Ver investigações";
   tab = "sinais";
   draw();
   $("#report").scrollIntoView({
@@ -423,6 +446,7 @@ $("#content").onclick = (e) => {
   }
   tab = "fila";
   draw();
+  $(".tools").scrollIntoView({ block: "start" });
 };
 $("nav").onclick = (e) => {
   if (e.target.dataset.page) {

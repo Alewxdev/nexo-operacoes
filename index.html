@@ -3,45 +3,127 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Crect width='36' height='36' rx='10' fill='%231078ff'/%3E%3Cpath d='M9 25V10L27 26V11' stroke='white' stroke-width='4' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E"
+    />
     <title>Nexo • Operações</title>
-    <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="style.css?v=3" />
   </head>
   <body>
     <header>
       <div class="wrap bar">
-        <b class="logo"><i></i>Nexo</b><span class="sep">Operações</span
-        ><span class="grow"></span><span id="source">Demonstração</span
-        ><button id="import">↑ Importar CSVs</button
+        <b class="logo"
+          ><svg viewBox="0 0 36 36" width="32" height="32" aria-hidden="true">
+            <defs>
+              <linearGradient id="blue" x2="1" y2="1">
+                <stop stop-color="#5aceff" />
+                <stop offset=".55" stop-color="#1578ff" />
+                <stop offset="1" stop-color="#5436ef" />
+              </linearGradient>
+            </defs>
+            <rect width="36" height="36" rx="10" fill="url(#blue)" />
+            <path
+              d="M9 25V12 Q9 7 13 12L23 24 Q27 29 27 24V11"
+              stroke="white"
+              stroke-width="4"
+              stroke-linecap="round"
+              fill="none"
+            /></svg
+          >Nexo</b
+        >
+        <span class="sep">Operações</span><span class="grow"></span
+        ><span id="source">Demonstração</span>
+        <button id="import">
+          <svg
+            width="17"
+            height="17"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            stroke-width="1.8"
+            aria-hidden="true"
+          >
+            <path
+              d="M12 16V3M7 8l5-5 5 5M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"
+            /></svg
+          >Importar CSVs</button
         ><input hidden id="files" type="file" multiple accept=".csv" />
       </div>
     </header>
     <main class="wrap">
-      <div class="line">
-        <span class="eyebrow">CENTRAL DE EXCEÇÕES　 /　 30 SET 2026</span
-        ><button id="how">Critérios e custos ↗</button>
-      </div>
       <section class="hero">
-        <div>
-          <small id="caption"></small>
-          <h1>Plano do dia</h1>
+        <div class="intro">
+          <div class="date">Quarta-feira, 30 de setembro de 2026</div>
+          <h1>Plano do dia<span>.</span></h1>
           <p id="lead"></p>
-          <button class="primary" id="agent">✦ Executar agente</button>
-          <button id="export" hidden>Exportar plano ↓</button>
+          <small id="caption"></small>
         </div>
         <div id="orbit">
-          <svg viewBox="0 0 220 220" aria-hidden="true">
-            <circle cx="110" cy="110" r="100" />
-            <circle cx="110" cy="110" r="84" />
-            <circle cx="110" cy="110" r="84" id="arc" pathLength="100" />
+          <svg viewBox="0 0 240 240" aria-hidden="true">
+            <defs>
+              <linearGradient id="aura" x1="0%" y1="20%" x2="100%" y2="70%">
+                <stop stop-color="#9655ff" />
+                <stop offset=".45" stop-color="#455cff" />
+                <stop offset=".74" stop-color="#078fff" />
+                <stop offset="1" stop-color="#35dcfa" />
+              </linearGradient>
+              <linearGradient id="gloss" x2="0%" y2="100%">
+                <stop stop-color="white" stop-opacity=".7" />
+                <stop offset="1" stop-color="white" stop-opacity=".04" />
+              </linearGradient>
+            </defs>
+            <circle
+              cx="120"
+              cy="120"
+              r="115"
+              stroke="#a7b9d4"
+              stroke-width="3"
+              stroke-dasharray="1 7.028"
+            />
+            <circle
+              cx="120"
+              cy="120"
+              r="98"
+              stroke="#e4eaf6"
+              stroke-width="20"
+            />
+            <g transform="rotate(-90 120 120)" stroke-linecap="round">
+              <circle
+                id="arc"
+                cx="120"
+                cy="120"
+                r="98"
+                stroke="url(#aura)"
+                stroke-width="20"
+                pathLength="100"
+              />
+              <circle
+                id="shine"
+                cx="120"
+                cy="120"
+                r="104"
+                stroke="url(#gloss)"
+                stroke-width="3"
+                pathLength="100"
+              />
+            </g>
           </svg>
           <div><strong id="pct"></strong><small>do risco coberto</small></div>
+        </div>
+        <div class="actions">
+          <button class="primary" id="agent">Executar agente</button
+          ><button id="export" hidden>Exportar plano ↓</button
+          ><button id="how">Critérios e custos <span>›</span></button>
         </div>
       </section>
       <div id="report" role="status"></div>
       <div id="cards"></div>
       <div class="line tools">
-        <nav>
-          <button data-page="fila">Fila</button
+        <nav aria-label="Áreas do painel">
+          <span id="pill"></span> <button data-page="fila">Fila</button
           ><button data-page="sinais">Investigações</button
           ><button data-page="auditoria">Auditoria</button>
         </nav>
@@ -54,6 +136,7 @@
       <div id="filters">
         <input
           id="search"
+          type="search"
           placeholder="Buscar pedido, marca ou UF"
           aria-label="Buscar"
         /><select id="kind" aria-label="Tipo"></select
@@ -72,10 +155,10 @@
         <button id="reset">Voltar à demonstração</button>
       </footer>
     </main>
-    <dialog>
+    <dialog aria-label="Detalhes">
       <button id="close" aria-label="Fechar">×</button>
       <article></article>
     </dialog>
-    <script type="module" src="app.mjs"></script>
+    <script type="module" src="app.mjs?v=3"></script>
   </body>
 </html>
