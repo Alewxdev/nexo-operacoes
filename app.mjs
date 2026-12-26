@@ -1,3 +1,4 @@
+import { group, dimensions, resolution, scenario, brief } from "./insights.mjs";
 import { csv, analyze, dispatch, types } from "./engine.mjs";
 import { demo } from "./demo.mjs";
 const $ = (s) => document.querySelector(s),
@@ -66,7 +67,7 @@ function reset() {
   page = 0;
   selection = null;
   $("#report").textContent = "";
-  $("#export").hidden = true;
+  stopAI();
   $("#agent").textContent = "Executar agente";
   draw();
 }
@@ -174,6 +175,7 @@ function draw() {
       b.setAttribute("aria-pressed", String(b.dataset.page === tab)),
     );
   $("#filters").hidden = tab !== "fila";
+  if (tab === "painel") dashboard();
   if (tab === "fila") list();
   if (tab === "sinais") signals();
   if (tab === "auditoria") {
@@ -285,7 +287,7 @@ function list() {
 function signals() {
   if (!plan) {
     $("#content").innerHTML =
-      "<p>Execute o agente para treinar o modelo local, abrir investigações e distribuir as tarefas de hoje.</p>";
+      '<div class="tile"><h3>Descubra padrões na fila</h3><p>O agente identifica concentrações de exceções e distribui as tarefas de hoje.</p><button class="primary" id="runNow">Executar agente</button></div>';
     return;
   }
   $("#content").innerHTML =
@@ -390,6 +392,7 @@ function detail(i) {
           "</button>"
         : "<p>Execute o agente para gerar tarefas nos pedidos do plano de hoje.</p>"),
   );
+  addAdvice(x, job);
   if (job)
     $("#done").onclick = () => {
       job.state = job.state === "Revisado" ? "Pendente" : "Revisado";
@@ -428,6 +431,19 @@ $("#content").onclick = (e) => {
   let b = e.target.closest("button");
   if (!b) return;
   let d = b.dataset;
+  if (b.id === "runNow") return $("#agent").click();
+  if (d.bar != null) {
+    const item = bars[Number(d.bar)];
+    clearFilters();
+    scope.selectedIndex = 1;
+    selection = (x) =>
+      x[dimension] === item.name &&
+      (metric !== "failures" || x.tipo_excecao === "falha_personalizacao");
+    tab = "fila";
+    draw();
+    $(".tools").scrollIntoView();
+    return;
+  }
   if (d.id != null) return detail(+d.id);
   if (d.move) {
     page += +d.move;
@@ -492,13 +508,13 @@ $("#how").onclick = () => {
   };
   show();
 };
-$("#export").onclick = () => {
+function downloadJSON(active) {
   let a = document.createElement("a"),
     url = URL.createObjectURL(
       new Blob(
         [
           JSON.stringify(
-            { tarefas: plan.jobs, investigacoes: plan.findings },
+            { tarefas: active.jobs, investigacoes: active.findings },
             null,
             2,
           ),
@@ -510,7 +526,7 @@ $("#export").onclick = () => {
   a.download = "plano-nexo.json";
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
-};
+}
 $("#import").onclick = () =>
   modal(
     '<h2>Importar base local</h2><p>Selecione juntos os CSVs de pedidos com exceção, clientes e transportadoras. Extraia o ZIP antes.</p><p>Os arquivos não saem do navegador. Uma nova importação substitui o plano atual. Exporte as tarefas antes de sair.</p><button id="choose" class="primary">Escolher 3 CSVs</button>',
@@ -539,4 +555,301 @@ $("#reset").onclick = () => {
   if (confirm("Descartar a base atual e voltar à demonstração?"))
     load(demo(), "Demonstração");
 };
+
+let dimension = "transportadora",
+  metric = "count",
+  bars = [],
+  worker;
+const metrics = {
+  count: "Pedidos",
+  risk: "Risco de cancelamento",
+  amount: "Valor dos pedidos",
+  failures: "Falhas de personalização",
+};
+function dashboard() {
+  const s = scenario(data, limit, rate);
+  const options = (dict, current) =>
+    Object.entries(dict)
+      .map(
+        ([k, v]) =>
+          '<option value="' +
+          k +
+          '" ' +
+          (k === current ? "selected" : "") +
+          ">" +
+          v +
+          "</option>",
+      )
+      .join("");
+  $("#content").innerHTML =
+    '<div class="tile board"><h2>Visão da operação</h2><p>Base completa · Selecione uma barra para abrir os pedidos.</p><div class="controls"><select id="dimension" aria-label="Agrupar por">' +
+    options(dimensions, dimension) +
+    '</select><select id="metric" aria-label="Métrica">' +
+    options(metrics, metric) +
+    '</select></div><div id="bars"></div><p id="note"></p></div><div class="grid">' +
+    tile(
+      "Por ordem de chegada",
+      money(s.base),
+      "Risco coberto pelo atendimento cronológico.",
+    ) +
+    tile(
+      "Por prioridade",
+      money(s.today),
+      "Risco coberto pela fila recomendada.",
+    ) +
+    tile(
+      "Diferença simulada",
+      money(s.incremental),
+      "Ganho bruto estimado sobre a fila cronológica com " +
+        pct(rate) +
+        " de eficácia.",
+    ) +
+    "</div>";
+  function chart() {
+    bars = group(data, dimension, metric).filter((g) => g[metric] > 0);
+    $("#bars").innerHTML =
+      bars
+        .map(
+          (g, i) =>
+            '<button class="barRow" data-bar="' +
+            i +
+            '"><span>' +
+            label(g.name) +
+            '</span><span class="track"><b style="width:' +
+            (g[metric] / bars[0][metric]) * 100 +
+            '%"></b></span><b>' +
+            (["amount", "risk"].includes(metric)
+              ? money(g[metric])
+              : g[metric]) +
+            " ›</b></button>",
+        )
+        .join("") || "<p>Sem valores positivos neste recorte.</p>";
+    $("#note").textContent =
+      "Somente grupos com valor positivo e identificação disponível. Concentração de exceções não comprova defeito. Compare com o volume total produzido ou transportado.";
+  }
+  $("#dimension").onchange = (e) => {
+    dimension = e.target.value;
+    metric = dimension === "maquina" ? "failures" : "count";
+    $("#metric").value = metric;
+    chart();
+  };
+  $("#metric").onchange = (e) => {
+    metric = e.target.value;
+    chart();
+  };
+  chart();
+}
+function stopAI() {
+  worker?.terminate();
+  worker = null;
+}
+box.addEventListener("close", () => {
+  if ($("#cancelAI") && !$("#cancelAI").hidden) stopAI();
+});
+function addAdvice(x, job) {
+  const rec = resolution(x),
+    questions = brief(x, job);
+  const el = document.createElement("section");
+  el.className = "advice";
+  el.innerHTML =
+    "<h3>" +
+    rec.option +
+    "</h3><p>" +
+    rec.why +
+    "</p><p>Diferença entre alternativas: <b>" +
+    money(Math.abs(rec.delta)) +
+    "</b>. " +
+    (rec.delta > 0
+      ? "Menor custo de reenvio."
+      : rec.delta < 0
+        ? "Menor custo de reembolso."
+        : "Custos iguais.") +
+    ' Um contato adicional custa R$ 9,00.</p><details><summary>✦ Parecer com Qwen</summary><p>IA local opcional. O modelo tem 512 MB e pode precisar de novo download se o navegador não o armazenar. Prefira Wi-Fi e um computador. Nenhum pedido é enviado.</p><button id="generate">Gerar parecer</button><button id="cancelAI" hidden>Cancelar</button><p id="feedback" role="status"></p><p id="draft"></p><button id="attach" hidden>Adicionar à tarefa</button></details>';
+  const end = $("#done");
+  if (end) end.before(el);
+  else $("article").append(el);
+  const draft = $("#draft"),
+    feedback = $("#feedback"),
+    cancel = $("#cancelAI"),
+    go = $("#generate"),
+    attach = $("#attach");
+  draft.textContent = job?.draft || "";
+  attach.onclick = () => {
+    if (job) {
+      job.draft = draft.textContent;
+      attach.hidden = true;
+      feedback.textContent = "Parecer anexado para revisão na planilha.";
+    }
+  };
+  function finish(msg) {
+    feedback.textContent = msg;
+    go.disabled = false;
+    cancel.hidden = true;
+  }
+  cancel.onclick = () => {
+    stopAI();
+    finish("Geração cancelada.");
+  };
+  go.onclick = () => {
+    go.disabled = true;
+    cancel.hidden = false;
+    attach.hidden = true;
+    feedback.textContent = "Carregando modelo local…";
+    const fail = () => {
+      stopAI();
+      finish(
+        "Não foi possível executar o modelo. Verifique conexão e memória. A recomendação acima continua disponível.",
+      );
+    };
+    try {
+      worker ??= new Worker("./analyst.mjs", { type: "module" });
+      worker.onerror = fail;
+      worker.onmessage = ({ data: r }) => {
+        if (r.failed) return fail();
+        if (r.ready) feedback.textContent = "Analisando no dispositivo…";
+        if (r.progress != null)
+          feedback.textContent =
+            Number.isFinite(r.progress) && r.progress > 0 && r.progress <= 100
+              ? "Baixando modelo · " + r.progress + "%"
+              : "Baixando modelo…";
+        if ("choice" in r) {
+          const chosen = questions[r.choice - 1];
+          const q =
+            x.review || x.conflict || x.status === "aguardando_cliente"
+              ? questions[0]
+              : chosen || questions[0];
+          const extra =
+            (x.review || x.conflict || x.status === "aguardando_cliente") &&
+            chosen &&
+            chosen !== q
+              ? " Depois, verifique: " + chosen
+              : "";
+          draft.textContent =
+            x.team +
+            " · " +
+            x.age +
+            " dias úteis em fila. " +
+            q +
+            extra +
+            " " +
+            rec.why +
+            " Risco de cancelamento estimado: " +
+            money(x.cancel) +
+            ".";
+          attach.hidden = !job;
+          finish(
+            chosen
+              ? "Pergunta selecionada com Qwen e regras de revisão. Confira antes de usar."
+              : "Seleção local de contingência. O modelo não retornou uma opção válida.",
+          );
+        }
+      };
+      worker.postMessage({
+        count: questions.length,
+        prompt:
+          "Exceção: " +
+          x.tipo_excecao.replaceAll("_", " ") +
+          ". Atraso: " +
+          x.late +
+          " dias úteis. Orientação operacional: " +
+          rec.why +
+          "\n" +
+          questions.map((q, i) => i + 1 + ". " + q).join("\n"),
+      });
+    } catch {
+      fail();
+    }
+  };
+}
+$("#export").onclick = () => {
+  modal(
+    "<h2>Relatórios</h2><p>Base completa e plano de até " +
+      limit +
+      ' pedidos. O arquivo inclui informações da base atual. Guarde-o em local seguro.</p><div class="formats"><button data-format="pdf">PDF · Resumo e plano de ação ↓</button><button data-format="xlsx">Excel · 4 abas com indicadores ↓</button><button data-format="json">JSON · Tarefas e investigações ↓</button></div><p role="status" id="downloadStatus"></p>',
+  );
+  $(".formats").onclick = async (e) => {
+    const format = e.target.dataset.format;
+    if (!format) return;
+    const status = $("#downloadStatus");
+    status.textContent = "Preparando o arquivo…";
+    const active = plan || dispatch(data, limit);
+    try {
+      if (format === "json") downloadJSON(active);
+      else
+        await (
+          await import("./reports.mjs")
+        ).report(format, data, active, rate, $("#source").textContent);
+      status.textContent = "Arquivo gerado. Confira os downloads.";
+    } catch {
+      status.textContent =
+        "Falha ao gerar o relatório. Recarregue a página e tente novamente.";
+    }
+  };
+};
+const tour = [
+  [
+    "Comece pelo impacto",
+    "O anel mostra quanto do risco de cancelamento a equipe consegue cobrir hoje. As barras comparam o plano com a ordem de chegada.",
+  ],
+  [
+    "Veja a concentração",
+    "No painel, alterne entre transportadoras, estados, centros e impressoras. Toque em uma barra para abrir o recorte.",
+  ],
+  [
+    "Investigue com o agente",
+    "O agente aprende padrões e cria uma tarefa para cada pedido selecionado. Confira o grupo, a evidência e a ação proposta.",
+  ],
+  [
+    "Decida e exporte",
+    "Abra um pedido para comparar custos. O parecer opcional roda no dispositivo. Em Relatórios, baixe o plano em PDF, Excel ou JSON.",
+  ],
+];
+function guide(step) {
+  let [heading, body] = tour[step];
+  modal(
+    "<small>NEXO · " +
+      (step + 1) +
+      " DE 4</small><h2>" +
+      heading +
+      '</h2><progress max="4" value="' +
+      (step + 1) +
+      '"></progress><p>' +
+      body +
+      '</p><button id="back">' +
+      (step ? "Anterior" : "Pular") +
+      '</button> <button class="primary" id="next">' +
+      ["Ver painel", "Executar agente", "Abrir primeiro pedido", "Concluir"][
+        step
+      ] +
+      "</button>",
+  );
+  $("#back").onclick = () => (step ? guide(step - 1) : box.close());
+  $("#next").onclick = () => {
+    box.close();
+    if (step === 3) return;
+    if (step === 0) {
+      $("[data-page=painel]").click();
+      $(".tools").scrollIntoView();
+    }
+    if (step === 1) $("#agent").click();
+    if (step === 2) {
+      $("[data-page=fila]").click();
+      detail(0);
+      let c = document.createElement("button");
+      c.textContent = "Continuar visita →";
+      c.onclick = () => guide(3);
+      $("article").prepend(c);
+      return;
+    }
+    let next = document.createElement("button");
+    next.className = "continue";
+    next.textContent = "Continuar visita →";
+    next.onclick = () => {
+      next.remove();
+      guide(step + 1);
+    };
+    $("#content").prepend(next);
+  };
+}
+$("#guide").onclick = () => guide(0);
 load(demo(), "Demonstração");

@@ -1,3 +1,4 @@
+import { resolution } from "./insights.mjs";
 export const types = {
   atraso_entrega: [
     "Logística",
@@ -264,6 +265,7 @@ export function dispatch(data, limit) {
         : "";
     return {
       id: x.order_id,
+      recommendation: resolution(x).option,
       team: x.team,
       action: action + x.action,
       signal: signal ? signal.values.join(" / ") : "",

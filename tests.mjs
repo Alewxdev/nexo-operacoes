@@ -25,3 +25,21 @@ test("não aceitar rota ausente", () => {
   let [a, b] = demo();
   assert.throws(() => analyze(a, b, []));
 });
+import { resolution, scenario, group, brief } from "./insights.mjs";
+test("conflito bloqueia proposta financeira e prevalece na revisão", () => {
+  const x = { tipo_excecao: "extravio", value: 100, reship: 25 };
+  assert.equal(resolution(x).option, "Avaliar reenvio");
+  assert.equal(resolution({ ...x, conflict: true }).option, "Investigar");
+  assert.match(brief({ ...x, conflict: true })[0], /status/);
+  assert.equal(resolution({ ...x, reship: 110 }).option, "Avaliar reembolso");
+});
+test("somas e simulação respeitam a capacidade", () => {
+  const a = analyze(...demo());
+  const s = scenario(a, 1, 0.25);
+  assert.equal(s.today, a[0].cancel);
+  assert.equal(s.recovery, s.today * 0.25);
+  assert.equal(
+    group(a, "uf", "count").reduce((t, g) => t + g.count, 0),
+    a.length,
+  );
+});
